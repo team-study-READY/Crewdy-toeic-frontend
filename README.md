@@ -34,7 +34,7 @@ pnpm dev
 - 앱은 로그인된 채로 시작한다. `?mock=expired`를 붙이면 로그인이 끝난 채로 시작하고, 다시 로그인할 가짜 계정은 `src/mocks/auth.ts`에 있다. `/admin`으로 시작하는 주소로 열면 콘텐츠 관리자다.
 - `?time=23:44:50`을 붙이면 앱을 연 시각이 그때(KST)가 된다. 종료 알림을 볼 때 `?state=l2&time=23:44:50`처럼 쓴다.
 - `?state=l2`를 붙이면 며칠 푼 사람으로 시작한다. 홈의 상태는 `skipped`, `solving`, `done`, `noweak`, `short`, `empty`다 (`src/mocks/scenarios.ts`). `l3`는 AI 분석에 동의하지 않은 사람이다. `closed`는 자정이 지난 화면이라 새 답을 내면 다음 날로 넘어가고, `nextday`는 넘어간 뒤다. 분석 칸은 `l2done`(기다린 뒤 AI 예시 문장), `pending`(계속 기다림), `fallback`(정해진 문장), `done`(분석 없음)이고, 개념 자료는 `lesson`에만 있다. 콘텐츠 관리는 `rights`(허락이 중지된 문제), `fewlearners`(학습한 사람이 5명보다 적음)다.
-- 답은 메모리에만 남아서 새로고침하면 처음으로 돌아간다.
+- 낸 답은 가짜 서버의 메모리에만 남아서 새로고침하면 처음으로 돌아간다. 고르기만 한 답은 탭에 적어 두어 남는다 (`features/learning/draft.ts`).
 
 ## 배포
 

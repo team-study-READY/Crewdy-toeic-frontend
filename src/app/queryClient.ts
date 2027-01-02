@@ -2,7 +2,7 @@ import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import type { createMemoryRouter } from 'react-router'
 import { meKey } from '@/features/account/queries'
 import type { Me } from '@/features/account/types'
-import { draftKey, keepDraft } from '@/features/learning/draft'
+import { draftKey, keepDraft, restoreDraft, saveDraft } from '@/features/learning/draft'
 import type { LoginState } from '@/pages/LoginPage'
 import { isLoggedOut } from '@/shared/api/client'
 
@@ -43,5 +43,12 @@ export function createQueryClient(router: Pick<ReturnType<typeof createMemoryRou
   })
   // 로그인 화면에 오래 있어도 고르던 답이 남는다
   queryClient.setQueryDefaults(draftKey, { gcTime: Infinity })
+  // 답을 고른 계정에서 시작한다. GET /api/me가 다른 계정이면 위에서 그 답을 지운다
+  accountId = restoreDraft(queryClient, router.state.location.pathname)
+  // 어디서 지우든 탭에 둔 것도 함께 지워진다
+  queryClient.getQueryCache().subscribe(({ type, query }) => {
+    if (query.queryKey[0] !== draftKey[0] || (type !== 'updated' && type !== 'removed')) return
+    saveDraft(queryClient, accountId, router.state.location.pathname)
+  })
   return queryClient
 }

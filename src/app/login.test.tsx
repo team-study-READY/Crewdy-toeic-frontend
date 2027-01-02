@@ -21,6 +21,7 @@ const logInAs = (change: Record<string, unknown> = {}) => {
 }
 
 beforeEach(async () => {
+  sessionStorage.clear()
   // jsdom에 없을 때만 채운다
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
