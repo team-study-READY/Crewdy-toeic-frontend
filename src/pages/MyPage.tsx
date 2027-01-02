@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 import { AiConsentCard } from '@/features/account/AiConsentCard'
+import { Contact } from '@/features/account/Contact'
 import { LogoutButton } from '@/features/account/LogoutButton'
 import { useMe } from '@/features/account/queries'
 import { useAnalysis } from '@/features/ai/queries'
@@ -22,7 +23,7 @@ export function MyPage() {
       <p className="wrap-anywhere">{me.name}</p>
       <AiConsentCard aiConsent={me.aiConsent} hasAiAnalysis={analysis?.status === 'READY'} />
       <LogoutButton />
-      <p className="text-small text-muted">문의할 곳은 준비하고 있어요.</p>
+      <Contact />
     </div>
   )
 }

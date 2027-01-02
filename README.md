@@ -46,7 +46,7 @@ pnpm dev
 | --- | --- |
 | GitHub 환경 `demo`, `production` | `production`에는 승인자와 `main` 제한을, `demo`에는 `develop`과 `main` 제한을 건다. `production`은 스스로 승인하지 못하게 하고(Prevent self-review), 관리자도 건너뛰지 못하게 한다("Allow administrators to bypass configured protection rules"를 끈다) |
 | 두 환경의 Secrets | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `WEB_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`. OIDC 권한을 받은 환경에는 `AWS_ROLE_ARN`. 있으면 액세스 키 대신 OIDC로 접속한다 |
-| GitHub 레포 변수 | `AWS_REGION` |
+| GitHub 레포 변수 | `AWS_REGION`, `CONTACT_EMAIL`(문의 전용 메일. 화면과 공개된 Actions 로그에 보인다. 개인 메일이나 공용 Gmail을 넣지 않는다, D-115) |
 | 배포 키의 권한 | 자기 환경의 버킷에 `s3:PutObject`, 자기 환경의 배포에 `cloudfront:CreateInvalidation`. **`demo`의 키로 운영에 닿지 않아야 한다** |
 | S3 버킷 | 환경마다 하나. 퍼블릭 액세스를 모두 막고 CloudFront만 읽게 한다(OAC) |
 | CloudFront | 환경마다 하나. 기본 경로는 S3로 보내고 `deploy/cloudfront-function.js`를 뷰어 요청에 건다. `/api/*`는 백엔드로 보내고 캐시하지 않으며, 쿠키·헤더·쿼리를 넘기고 모든 메서드를 허용한다. **오류 페이지 설정은 쓰지 않는다.** 나머지 설정은 docs의 아키텍처 9-2·9-5를 따른다 |

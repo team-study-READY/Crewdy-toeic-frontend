@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 import { matchRoutes, Navigate, useLocation, useNavigationType } from 'react-router'
+import { Contact } from '@/features/account/Contact'
 import { firstPath } from '@/features/account/firstPath'
 import { LoginForm } from '@/features/account/LoginForm'
 import { useMe } from '@/features/account/queries'
@@ -43,7 +44,7 @@ export function LoginPage({ routes }: { routes: RouteObject[] }) {
       </h1>
       {before?.accountId != null && <p>다시 로그인해 주세요. 보던 화면으로 돌아가요</p>}
       <LoginForm />
-      <p className="text-small text-muted">문의할 곳은 준비하고 있어요.</p>
+      <Contact />
     </div>
   )
 }
