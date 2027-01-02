@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, request } from './client'
+import { ApiError, inBackground, request } from './client'
 
 const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
@@ -132,4 +132,23 @@ test('429는 기다릴 초를 함께 준다. 헤더가 없으면 null이다', as
 test.each([502, 200])('본문이 JSON이 아니면 상태가 %d이어도 500처럼 다룬다', async (status) => {
   fetchMock.mockResolvedValue(new Response('<html>', { status }))
   expect(await failure(request('GET', '/api/me'))).toMatchObject({ status, code: 'INTERNAL_ERROR', fields: [] })
+})
+
+test('[API명세서 1-1] 저절로 보내는 요청에만 X-Background를 넣고, CSRF로 다시 보낼 때도 그대로다', async () => {
+  const marks = () => fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get('X-Background'))
+  fetchMock.mockImplementation(async () => reply(200, {})).mockResolvedValueOnce(csrfInvalid())
+  const auto = inBackground(() => request('POST', '/api/study/today'))
+  // 저절로 보낸 것의 답을 기다리는 사이에 사용자가 누른 요청
+  await request('PUT', '/api/me/goal', {})
+  await auto
+  expect(calls().map(([method, path], index) => [method, path, marks()[index]])).toEqual(
+    expect.arrayContaining([
+      ['PUT', '/api/me/goal', null],
+      ['GET', '/api/me', 'true'],
+    ]),
+  )
+  expect(calls().flatMap(([, path], index) => (path === '/api/study/today' ? [marks()[index]] : []))).toEqual(['true', 'true'])
+  expect(() => inBackground(() => { throw new Error('보내기 전에 실패') })).toThrow()
+  await request('GET', '/api/me')
+  expect(marks().at(-1)).toBeNull()
 })

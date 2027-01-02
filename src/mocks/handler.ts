@@ -12,7 +12,7 @@ export interface MockHandler {
   path: string
   handle: (request: MockRequest) => unknown
   /** 넣지 않으면 200 */
-  status?: 204
+  status?: 201 | 204
 }
 
 /** API명세서 1-6의 오류 응답이 된다. */

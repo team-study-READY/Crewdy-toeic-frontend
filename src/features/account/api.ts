@@ -1,5 +1,5 @@
 import { isLoggedOut, request } from '@/shared/api/client'
-import type { Consent, Goal, Me } from './types'
+import type { AiConsentChange, Consent, Goal, Me, SignupRequest } from './types'
 
 export const getMe = () => request<Me>('GET', '/api/me')
 
@@ -25,4 +25,16 @@ export async function logout() {
 
 export const getConsent = () => request<Consent>('GET', '/api/auth/consent')
 
-export const saveAiConsent = (aiConsent: boolean) => request<Me>('PUT', '/api/me/ai-consent', { aiConsent })
+export const saveAiConsent = (change: AiConsentChange) => request<Me>('PUT', '/api/me/ai-consent', change)
+
+export const sendSignupCode = (body: { email: string; consentVersion: string }) => request<void>('POST', '/api/auth/email-codes', body)
+
+/** 로그인처럼 바뀐 CSRF 쿠키를 받는다. 가입은 이미 됐으므로 그 조회가 실패해도 가입한 것으로 본다 */
+export async function signup(body: SignupRequest) {
+  const me = await request<Me>('POST', '/api/auth/signup', body)
+  return getMe().catch(() => me)
+}
+
+export const sendResetCode = (email: string) => request<void>('POST', '/api/auth/password-resets', { email })
+
+export const resetPassword = (body: { email: string; emailCode: string; newPassword: string }) => request<void>('PUT', '/api/auth/password-resets', body)

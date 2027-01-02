@@ -30,8 +30,21 @@ const TIMEOUT_MS = 10_000
 /** 로그인과 로그아웃을 하면 값이 바뀐다. 따로 보관하지 않고 보낼 때마다 읽는다 (API명세서 1-1) */
 const readCsrfToken = () => /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1]
 
-async function send(method: Method, path: string, body: unknown, timeoutMs: number) {
+let isBackground = false
+
+/** 누르지 않았는데 저절로 보낼 때 쓴다. run이 바로 부르는 request에 X-Background를 넣어, 서버가 로그인이 이어지는 시간을 늘리지 않게 한다 (API명세서 1-1) */
+export function inBackground<T>(run: () => T): T {
+  isBackground = true
+  try {
+    return run()
+  } finally {
+    isBackground = false
+  }
+}
+
+async function send(method: Method, path: string, body: unknown, timeoutMs: number, background: boolean) {
   const headers = new Headers()
+  if (background) headers.set('X-Background', 'true')
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   const token = method === 'GET' ? undefined : readCsrfToken()
   if (token) headers.set('X-XSRF-TOKEN', token)
@@ -59,11 +72,12 @@ function parse(text: string) {
 
 /** features/<도메인>/api.ts에서만 부른다. 연결이 끊겨도 스스로 다시 보내지 않는다. 로그인이 끝난 401은 app/queryClient.ts가 받는다. */
 export async function request<T>(method: Method, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
-  let { response, text } = await send(method, path, body, timeoutMs)
+  const background = isBackground
+  let { response, text } = await send(method, path, body, timeoutMs, background)
   if (response.status === 403 && parse(text)?.code === 'CSRF_INVALID') {
     // 토큰이 틀린 요청은 서버가 처리하지 않았다. 쿠키를 새로 받고 한 번만 다시 보낸다
-    await send('GET', '/api/me', undefined, TIMEOUT_MS)
-    ;({ response, text } = await send(method, path, body, timeoutMs))
+    await send('GET', '/api/me', undefined, TIMEOUT_MS, background)
+    ;({ response, text } = await send(method, path, body, timeoutMs, background))
   }
   if (response.status === 204) return undefined as T
   const json = parse(text)

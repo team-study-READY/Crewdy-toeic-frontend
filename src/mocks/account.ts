@@ -1,5 +1,6 @@
 import type { Goal, Me } from '@/features/account/types'
 import type { FieldError } from '@/shared/api/client'
+import { checkConsentVersion } from './consent'
 import { MockError, type MockHandler } from './handler'
 
 /** 가상데이터 4장의 L1. 오늘은 2027-01-13로 고정한다. 저장한 목표는 새로고침하면 처음으로 돌아간다. */
@@ -42,8 +43,14 @@ function saveGoal(changes: Partial<Goal>): Me {
   return me
 }
 
+/** 켤 때만 읽은 글의 버전을 본다 (API명세서 2장) */
+function saveAiConsent({ aiConsent, consentVersion }: { aiConsent: boolean; consentVersion?: string }) {
+  if (aiConsent) checkConsentVersion(consentVersion)
+  return Object.assign(me, { aiConsent })
+}
+
 export const accountHandlers: MockHandler[] = [
   { method: 'GET', path: '/api/me', handle: getMockMe },
   { method: 'PUT', path: '/api/me/goal', handle: ({ body }) => saveGoal(body as Partial<Goal>) },
-  { method: 'PUT', path: '/api/me/ai-consent', handle: ({ body }) => Object.assign(me, { aiConsent: (body as { aiConsent: boolean }).aiConsent }) },
+  { method: 'PUT', path: '/api/me/ai-consent', handle: ({ body }) => saveAiConsent(body as { aiConsent: boolean }) },
 ]

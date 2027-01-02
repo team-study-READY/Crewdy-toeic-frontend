@@ -1,68 +1,124 @@
-import type { Consent, Role } from '@/features/account/types'
+import type { Role } from '@/features/account/types'
+import type { FieldError } from '@/shared/api/client'
 import { getMockMe, me } from './account'
+import { checkConsentVersion, consent } from './consent'
 import { MockError, type MockHandler } from './handler'
 
 /** 앱을 열면 로그인된 채로 시작한다. ?mock=expired면 로그인이 끝난 채로 시작한다 */
 export const session = { isOpen: true, failCount: 0, blockedUntil: 0 }
 
-/** 가짜 계정. 비밀번호는 둘 다 같다 */
-const MOCK_PASSWORD = 'toeic12345'
-const roles: Record<string, Role> = { 'learner@example.com': 'LEARNER', 'admin@example.com': 'CONTENT_ADMIN' }
+/** 가짜 계정. 가입하면 늘고 새로고침하면 처음으로 돌아간다 */
+// shortcut: 새로 가입해도 학습 기록은 L1의 것이 보인다. 계정마다 나누는 것은 실제 서버가 한다
+const accounts: Record<string, { accountId: number; name: string; role: Role; password: string }> = {
+  'learner@example.com': { accountId: 1, name: '김토익', role: 'LEARNER', password: 'toeic12345' },
+  'admin@example.com': { accountId: 9, name: '박관리', role: 'CONTENT_ADMIN', password: 'toeic12345' },
+}
+
+/** 메일을 보내지 않으므로 번호는 늘 같다. 브라우저 콘솔에도 보인다 */
+export const MOCK_CODE = '123456'
+/** 쓰는 곳과 이메일마다 마지막에 보낸 번호. 메일을 받지 못하는 이메일이면 isSent가 false다 */
+const codes = new Map<string, { isSent: boolean; sentAt: number; failCount: number }>()
 
 export function startSession(isOpen: boolean, role: Role) {
   Object.assign(session, { isOpen, failCount: 0, blockedUntil: 0 })
   me.role = role
 }
 
+const normalize = (email: unknown) => String(email ?? '').trim().toLowerCase()
+
+function check(fields: (FieldError | false)[]) {
+  const wrong = fields.filter((field) => field !== false)
+  if (wrong.length) throw new MockError(400, 'INVALID_INPUT', '입력한 내용을 확인해 주세요.', wrong)
+}
+
+const tooMany = (until: number) => new MockError(429, 'TOO_MANY_ATTEMPTS', '잠시 뒤에 다시 시도해 주세요.', [], Math.ceil((until - Date.now()) / 1_000))
+
 // shortcut: 이메일마다가 아니라 함께 세고, 10분이 지나면 처음부터 세는 것은 하지 않는다. 실제 제한은 서버가 한다
-function login({ email = '', password = '' }: { email?: string; password?: string }) {
-  const fields = [
-    ...(email.trim() ? [] : [{ name: 'email', message: '이메일을 넣어 주세요.' }]),
-    ...(password ? [] : [{ name: 'password', message: '비밀번호를 넣어 주세요.' }]),
-  ]
-  if (fields.length) throw new MockError(400, 'INVALID_INPUT', '입력한 내용을 확인해 주세요.', fields)
-  if (Date.now() < session.blockedUntil) {
-    throw new MockError(429, 'TOO_MANY_ATTEMPTS', '잠시 뒤에 다시 시도해 주세요.', [], Math.ceil((session.blockedUntil - Date.now()) / 1_000))
-  }
-  const role = roles[email.trim().toLowerCase()]
-  if (!role || password !== MOCK_PASSWORD) {
+function login(body: Record<string, unknown>) {
+  const email = normalize(body.email)
+  check([
+    !email && { name: 'email', message: '이메일을 넣어 주세요.' },
+    !body.password && { name: 'password', message: '비밀번호를 넣어 주세요.' },
+  ])
+  if (Date.now() < session.blockedUntil) throw tooMany(session.blockedUntil)
+  const account = accounts[email]
+  if (!account || body.password !== account.password) {
     session.failCount += 1
-    // 5번 틀리면 1분, 또 5번 틀리면 3분 (D-098)
-    if (session.failCount % 5 === 0) session.blockedUntil = Date.now() + (session.failCount === 5 ? 60_000 : 180_000)
+    // 5번째로 틀린 요청부터 1분, 또 5번 틀리면 3분 막는다 (D-098)
+    if (session.failCount % 5 === 0) {
+      session.blockedUntil = Date.now() + (session.failCount === 5 ? 60_000 : 180_000)
+      throw tooMany(session.blockedUntil)
+    }
     throw new MockError(401, 'LOGIN_FAILED', '이메일이나 비밀번호가 맞지 않아요.')
   }
-  startSession(true, role)
+  startSession(true, account.role)
+  if (account.role === 'LEARNER') Object.assign(me, { accountId: account.accountId, name: account.name })
   return getMockMe()
 }
 
-/** 글의 원본은 docs의 동의_문구 4장이다. 필수 동의의 글은 가입 화면과 함께 넣는다 (Crewdy-docs#171) */
-const consent: Consent = {
-  version: '2026-12-v1',
-  items: [
-    {
-      code: 'AI_ANALYSIS',
-      required: false,
-      label: '[선택] AI가 내 학습 결과를 분석하는 데 동의해요',
-      description: '동의하지 않아도 모든 문제를 풀 수 있고, 기본 분석을 보여 드려요. 내 정보에서 언제든 바꿀 수 있어요.',
-      detail: [
-        { kind: 'TEXT', text: '약한 부분을 글로 설명해 드리려고 아래 값을 Google의 AI(Gemini)에 보내요.' },
-        {
-          kind: 'LIST',
-          items: [
-            '보내는 것: Part 5의 값만 보내요. 다른 파트의 결과는 보내지 않아요. 파트와 유형 이름, 유형마다 푼 수와 정답률, 지난주와의 차이, 평균 푼 시간, 약한 유형인지, 틀린 원인별 수, 지금 수준, 남은 문제 수, 하루 문제 수',
-            '보내지 않는 것: 이름, 이메일, 계정 번호, 문제와 보기, 해설, 지문, 음원, 고른 답',
-            '보관: 받은 분석은 탈퇴할 때까지 보관해요.',
-            'Google에서: 보낸 값을 Google의 제품을 개선하는 데 쓰지 않아요. 잘못된 사용을 막으려고 일정 기간(❓) 보관하고, Google의 시설이 있는 다른 나라에 잠시 저장될 수 있어요. 문제가 있어 보이는 값은 권한이 있는 Google 직원이 볼 수 있어요.',
-            '동의를 끄면 새로 보내지 않아요. 마지막 AI 분석은 다음 분석이 나올 때까지 볼 수 있어요.',
-          ].map((text) => ({ text, items: [] })),
-        },
-      ],
-    },
-  ],
+type Purpose = 'signup' | 'reset'
+
+/** 가입한 이메일인지 응답으로 알 수 없게 누구에게나 똑같이 답한다 (D01) */
+function sendCode(purpose: Purpose, body: Record<string, unknown>) {
+  const email = normalize(body.email)
+  check([!/^\S+@\S+$/.test(email) && { name: 'email', message: '이메일 형식이 아니에요.' }])
+  const key = `${purpose} ${email}`
+  const resendAt = (codes.get(key)?.sentAt ?? 0) + 60_000
+  if (Date.now() < resendAt) throw tooMany(resendAt)
+  codes.set(key, { isSent: (email in accounts) === (purpose === 'reset'), sentAt: Date.now(), failCount: 0 })
+  console.info(`[가짜 서버] 인증번호는 ${MOCK_CODE}이에요`)
 }
+
+/** 번호가 맞으면 한 번만 쓰게 지운다 */
+function spendCode(purpose: Purpose, email: string, code: unknown) {
+  const key = `${purpose} ${email}`
+  const sent = codes.get(key)
+  if (!sent?.isSent || sent.failCount >= 5 || code !== MOCK_CODE) {
+    if (sent) sent.failCount += 1
+    throw new MockError(400, 'INVALID_EMAIL_CODE', '인증번호가 맞지 않아요.')
+  }
+  if (Date.now() >= sent.sentAt + 600_000) throw new MockError(400, 'EXPIRED_EMAIL_CODE', '인증번호가 만료됐어요.')
+  codes.delete(key)
+}
+
+const passwordError = (name: string, password: unknown) =>
+  /^(.)\1*$|^1234567890$/.test(String(password)) && { name, message: '너무 흔한 비밀번호예요. 다른 것으로 정해 주세요.' }
+
+function signup(body: Record<string, unknown>) {
+  const email = normalize(body.email)
+  check([passwordError('password', body.password)])
+  checkConsentVersion(body.consentVersion)
+  spendCode('signup', email, body.emailCode)
+  const account = { accountId: 100 + Object.keys(accounts).length, name: String(body.name), role: 'LEARNER' as const, password: String(body.password) }
+  accounts[email] = account
+  startSession(true, 'LEARNER')
+  return Object.assign(me, { accountId: account.accountId, name: account.name, goal: null, aiConsent: body.aiConsent === true })
+}
+
+function resetPassword(body: Record<string, unknown>) {
+  const email = normalize(body.email)
+  check([passwordError('newPassword', body.newPassword)])
+  spendCode('reset', email, body.emailCode)
+  accounts[email]!.password = String(body.newPassword)
+  startSession(false, me.role)
+}
+
+const withBody = (handle: (body: Record<string, unknown>) => unknown): MockHandler['handle'] => ({ body }) => handle(body as Record<string, unknown>)
 
 export const authHandlers: MockHandler[] = [
   { method: 'GET', path: '/api/auth/consent', handle: () => consent },
-  { method: 'POST', path: '/api/auth/login', handle: ({ body }) => login(body as { email?: string; password?: string }) },
+  {
+    method: 'POST',
+    path: '/api/auth/email-codes',
+    status: 204,
+    handle: withBody((body) => {
+      checkConsentVersion(body.consentVersion)
+      sendCode('signup', body)
+    }),
+  },
+  { method: 'POST', path: '/api/auth/signup', status: 201, handle: withBody(signup) },
+  { method: 'POST', path: '/api/auth/login', handle: withBody(login) },
   { method: 'POST', path: '/api/auth/logout', status: 204, handle: () => { session.isOpen = false } },
+  { method: 'POST', path: '/api/auth/password-resets', status: 204, handle: withBody((body) => sendCode('reset', body)) },
+  { method: 'PUT', path: '/api/auth/password-resets', status: 204, handle: withBody(resetPassword) },
 ]

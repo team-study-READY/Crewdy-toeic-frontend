@@ -82,14 +82,15 @@ test('[화면설계 3-10] 틀리면 어느 쪽인지 알리지 않고 넣은 값
 test('[D-098] 5번 틀리면 남은 시간만큼 막고, 풀리면 다시 할 수 있다', async () => {
   session.isOpen = false
   open('/login')
-  for (let count = 1; count <= 5; count += 1) {
+  for (let count = 1; count <= 4; count += 1) {
     await logIn('learner@example.com', 'wrong')
     await screen.findByText('이메일이나 비밀번호가 맞지 않아요')
     await vi.waitFor(() => expect(session.failCount).toBe(count))
     await screen.findByRole('button', { name: '로그인' })
   }
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date', 'setInterval', 'clearInterval'] })
-  await press('로그인')
+  // 5번째로 틀린 요청부터 막힌다
+  await logIn('learner@example.com', 'wrong')
   const blocked = await screen.findByRole<HTMLButtonElement>('button', { name: /^(60|5\d)초 뒤에 다시 할 수 있어요$/ })
   expect(blocked.disabled).toBe(true)
   // 엔터로도 보내지 않는다
@@ -206,6 +207,39 @@ test('[FR-ACC-007] AI 분석을 끄고 켜면 바로 저장하고 무엇이 바�
   fireEvent.click(await toggle())
   expect(await screen.findByText('다음 세트부터 AI가 분석해요.')).toBeTruthy()
   expect([(await toggle()).textContent, me.aiConsent]).toEqual(['켜짐', true])
+})
+
+test('[API명세서 2장] 켤 때는 읽은 글의 버전을 보내고 끌 때는 보내지 않는다', async () => {
+  const bodies: unknown[] = []
+  const mockFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    if (input === '/api/me/ai-consent') bodies.push(JSON.parse(String(init?.body)))
+    return mockFetch(input, init)
+  }
+  open('/me')
+  await screen.findByText(/AI가 내 학습 결과를 분석하는 데 동의해요/)
+  fireEvent.click(await toggle())
+  await vi.waitFor(async () => expect((await toggle()).textContent).toBe('꺼짐'))
+  fireEvent.click(await toggle())
+  await vi.waitFor(async () => expect((await toggle()).textContent).toBe('켜짐'))
+  expect(bodies).toEqual([{ aiConsent: false }, { aiConsent: true, consentVersion: '2026-12-v1' }])
+})
+
+test('[화면설계 3-11] 켜는 사이 글이 바뀌면 새 글을 보이고, 다시 누르기 전에는 보내지 않는다', async () => {
+  me.aiConsent = false
+  open('/me')
+  await screen.findByText(/AI가 내 학습 결과를 분석하는 데 동의해요/)
+  const text = (version: string, label: string) => () => Response.json({ version, items: [{ code: 'AI_ANALYSIS', required: false, label, description: null, detail: null }] })
+  broken['/api/auth/consent'] = text('v2', '바뀐 글')
+  broken['/api/me/ai-consent'] = () => Response.json({ code: 'INVALID_INPUT', message: '', fields: [{ name: 'consentVersion', message: '' }] }, { status: 400 })
+  sent = []
+  fireEvent.click(await toggle())
+  expect(await screen.findByText('바뀐 글')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe('동의 내용이 바뀌었어요. 다시 확인해 주세요.')
+  expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
+  await vi.waitFor(() => expect(sent).toContain('GET /api/me'))
+  expect((await toggle()).textContent).toBe('꺼짐')
+  expect(sent.filter((one) => one.startsWith('PUT'))).toHaveLength(1)
 })
 
 test('[화면설계 3-11] 저장하지 못하면 저장된 상태로 두고 다시 시도할 수 있다', async () => {

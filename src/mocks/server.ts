@@ -57,7 +57,7 @@ export function installMockServer(delayMs = 200) {
       try {
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
         const answer = handler.handle({ params: match.params, query: searchParams, body })
-        return handler.status === 204 ? new Response(null, { status: 204 }) : json(200, answer)
+        return handler.status === 204 ? new Response(null, { status: 204 }) : json(handler.status ?? 200, answer)
       } catch (error) {
         if (!(error instanceof MockError)) throw error
         const headers: HeadersInit = error.retryAfterSeconds ? { 'Retry-After': String(error.retryAfterSeconds) } : {}

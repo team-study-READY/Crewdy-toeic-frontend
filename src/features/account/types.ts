@@ -19,6 +19,29 @@ export interface Me {
   demo: boolean
 }
 
+/** 켤 때만 읽은 글의 버전을 함께 보낸다. 끄는 것은 글을 읽지 못해도 된다 */
+export type AiConsentChange = { aiConsent: true; consentVersion: string } | { aiConsent: false }
+
+/** POST /api/auth/signup (API명세서 2장) */
+export interface SignupRequest {
+  name: string
+  email: string
+  password: string
+  emailCode: string
+  consentVersion: string
+  aiConsent: boolean
+}
+
+/** 로그인 화면으로 가져가는 값. 주소창에는 넣지 않는다 */
+export interface LoginState {
+  /** 로그인이 끝났을 때 보던 화면 */
+  from?: string
+  /** 누구였는지 모르면 null. 새로고침하거나 주소로 바로 열었을 때다 */
+  accountId?: number | null
+  /** 방금 비밀번호를 다시 정했다 */
+  passwordChanged?: boolean
+}
+
 export type ConsentBlock =
   | { kind: 'TEXT'; text: string }
   | { kind: 'LIST'; items: { text: string; items: string[] }[] }

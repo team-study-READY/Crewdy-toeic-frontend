@@ -5,8 +5,10 @@ import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
 import { MyPage } from '@/pages/MyPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { PasswordResetPage } from '@/pages/PasswordResetPage'
 import { ProgressPage } from '@/pages/ProgressPage'
 import { ReviewsPage } from '@/pages/ReviewsPage'
+import { SignupPage } from '@/pages/SignupPage'
 import { StudyPage } from '@/pages/StudyPage'
 import { StudyResultPage } from '@/pages/StudyResultPage'
 import { WordsPage } from '@/pages/WordsPage'
@@ -54,12 +56,16 @@ const screens: RouteObject[] = [
   },
 ]
 
-/** 로그인 화면은 GET /api/me를 먼저 부르는 AppRoot의 밖에 둔다. 안에 두면 401이 되풀이된다 */
+/** 로그인, 가입, 재설정 화면은 GET /api/me를 먼저 부르는 AppRoot의 밖에 둔다. 안에 두면 401이 되풀이된다 */
 export const routes: RouteObject[] = [
   {
     element: <LearnerLayout />,
     errorElement: <RouteError />,
-    children: [{ path: '/login', element: <LoginPage routes={screens} /> }],
+    children: [
+      { path: '/login', element: <LoginPage routes={screens} /> },
+      { path: '/signup', element: <SignupPage /> },
+      { path: '/password/reset', element: <PasswordResetPage /> },
+    ],
   },
   ...screens,
 ]

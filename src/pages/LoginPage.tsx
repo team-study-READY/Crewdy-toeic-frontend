@@ -1,18 +1,12 @@
 import type { RouteObject } from 'react-router'
 import { matchRoutes, Navigate, useLocation, useNavigationType } from 'react-router'
-import { firstPath } from '@/features/account/firstPath'
+import { AuthLink } from '@/features/account/AuthLink'
+import { homeOf } from '@/features/account/firstPath'
 import { LoginForm } from '@/features/account/LoginForm'
 import { useMe } from '@/features/account/queries'
-import type { Me, Role } from '@/features/account/types'
+import type { LoginState, Me, Role } from '@/features/account/types'
 import { focusOnShow } from '@/shared/ui/focusOnShow'
 import { LoadingState } from '@/shared/ui/LoadingState'
-
-/** 로그인이 끝났을 때 보던 화면과 계정. 주소창에는 넣지 않는다 */
-export interface LoginState {
-  from: string
-  /** 누구였는지 모르면 null. 새로고침하거나 주소로 바로 열었을 때다 */
-  accountId: number | null
-}
 
 /** 앱에 있는 화면이고 그 역할이 볼 수 있을 때만 true */
 function canSee(routes: RouteObject[], path: string, role: Role) {
@@ -23,10 +17,9 @@ function canSee(routes: RouteObject[], path: string, role: Role) {
 
 /** 앞사람의 조회 결과와 고르던 답은 app/queryClient.ts가 지웠다. 앞사람이 보던 화면으로도 보내지 않는다 */
 function pathAfterLogin(routes: RouteObject[], me: Me, before: LoginState | null) {
-  // 목표를 정하지 않은 학습자는 목표 설정부터 한다 (D-096)
-  if (me.role === 'LEARNER' && me.goal === null) return '/goal'
+  const home = homeOf(me)
   const otherAccount = before?.accountId != null && before.accountId !== me.accountId
-  return before && !otherAccount && canSee(routes, before.from, me.role) ? before.from : firstPath[me.role]
+  return before?.from && home !== '/goal' && !otherAccount && canSee(routes, before.from, me.role) ? before.from : home
 }
 
 export function LoginPage({ routes }: { routes: RouteObject[] }) {
@@ -41,8 +34,16 @@ export function LoginPage({ routes }: { routes: RouteObject[] }) {
       <h1 ref={focusOnShow} tabIndex={-1} className="text-title outline-none">
         로그인
       </h1>
-      {before?.accountId != null && <p>다시 로그인해 주세요. 보던 화면으로 돌아가요</p>}
+      {before?.passwordChanged ? (
+        <output>비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</output>
+      ) : (
+        before?.accountId != null && <p>다시 로그인해 주세요. 보던 화면으로 돌아가요</p>
+      )}
       <LoginForm />
+      <div className="flex items-center justify-between gap-4">
+        <AuthLink to="/signup">가입하기</AuthLink>
+        <AuthLink to="/password/reset">비밀번호를 잊었어요</AuthLink>
+      </div>
       <p className="text-small text-muted">문의할 곳은 준비하고 있어요.</p>
     </div>
   )
